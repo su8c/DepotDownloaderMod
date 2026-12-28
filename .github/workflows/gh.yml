@@ -4,25 +4,49 @@ on:
   push:
     tags:
       - "v*"
+  workflow_dispatch: # manual test run, builds without releasing
+
 permissions:
   contents: write
+
 jobs:
   build:
     runs-on: ubuntu-latest
 
     steps:
       - name: Checkout repository
-        uses: actions/checkout@v4
+        uses: actions/checkout@v6
 
-      - name: Install dependencies
-        run: sudo apt-get update && sudo apt-get install -y unzip
+      - name: Set up .NET
+        uses: actions/setup-dotnet@v5
+        with:
+          dotnet-version: "9.0.x"
 
-      - name: Build project
-        run: bash Scripts/build.sh
+      - name: Build Linux and Windows packages
+        shell: bash
+        run: |
+          project=$(find . -name 'DepotDownloader*.csproj' -print -quit)
+          if [ -z "$project" ]; then
+            echo "::error::DepotDownloader project file not found"
+            exit 1
+          fi
+
+          mkdir -p dist
+          for rid in linux-x64 win-x64; do
+            dotnet publish "$project" \
+              --configuration Release \
+              --runtime "$rid" \
+              --self-contained true \
+              -p:PublishSingleFile=true \
+              -p:IncludeNativeLibrariesForSelfExtract=true \
+              --output "publish/$rid"
+
+            (cd "publish/$rid" && zip -r "../../dist/DepotDownloaderMod-$rid.zip" .)
+          done
 
       - name: Upload release
-        uses: softprops/action-gh-release@v1
+        if: startsWith(github.ref, 'refs/tags/')
+        uses: softprops/action-gh-release@v3
         with:
-          files: DepotDownloaderMod.zip
-        env:
-          GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+          files: dist/*.zip
+          fail_on_unmatched_files: true
