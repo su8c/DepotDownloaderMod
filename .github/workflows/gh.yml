@@ -44,6 +44,13 @@ jobs:
             (cd "publish/$rid" && zip -r "../../dist/DepotDownloaderMod-$rid.zip" .)
           done
 
+      - name: Attach builds to this run
+        uses: actions/upload-artifact@v7
+        with:
+          name: DepotDownloaderMod-builds
+          path: dist/*.zip
+          if-no-files-found: error
+
       - name: Upload release
         if: startsWith(github.ref, 'refs/tags/')
         uses: softprops/action-gh-release@v3
